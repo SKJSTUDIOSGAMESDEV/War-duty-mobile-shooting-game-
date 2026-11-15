@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://d0ke45omqofxm"
+path="res://.godot/imported/2_Bullets Passing by - Sound effect(HD)_Ringtone.mp3-7170789b0f464b61b9d6da7438f391a9.mp3str"
+
+[deps]
+
+source_file="res://effect_and_sound_effct/2_Bullets Passing by - Sound effect(HD)_Ringtone.mp3"
+dest_files=["res://.godot/imported/2_Bullets Passing by - Sound effect(HD)_Ringtone.mp3-7170789b0f464b61b9d6da7438f391a9.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

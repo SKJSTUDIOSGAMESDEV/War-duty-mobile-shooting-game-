@@ -1,0 +1,30 @@
+[gd_scene format=3 uid="uid://b1y4hxiqp6pd8"]
+
+[sub_resource type="GDScript" id="GDScript_c6sdm"]
+resource_name = "FPS"
+script/source = "extends Label
+
+
+# Called when the node enters the scene tree for the first time.
+func _ready() -> void:
+	pass # Replace with function body.
+
+
+# Called every frame. 'delta' is the elapsed time since the previous frame.
+func _process(delta: float) -> void:
+	var fps = Engine.get_frames_per_second()
+	text = str(\"FPS >>\", fps )
+"
+
+[node name="Fps" type="Label" unique_id=420968581]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -72.0
+offset_top = 80.0
+offset_right = 2.0
+offset_bottom = 133.0
+grow_horizontal = 0
+theme_override_font_sizes/font_size = 32
+text = "FPS"
+script = SubResource("GDScript_c6sdm")

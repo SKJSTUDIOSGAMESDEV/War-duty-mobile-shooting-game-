@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://d5w183ha3esh"]
+
+[ext_resource type="AudioStream" uid="uid://dk4a1b3kvbvwg" path="res://BGM/vidssave.com War Music! Legendary Сinematic Soundtrack! Epic instrumental 128KBPS_320kbps.mp3" id="1_f8x3a"]
+
+[node name="Bgm" type="AudioStreamPlayer" unique_id=1176899588]
+stream = ExtResource("1_f8x3a")
+volume_db = -10.0
+autoplay = true

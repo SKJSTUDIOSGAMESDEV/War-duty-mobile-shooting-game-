@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://cifp3q5uexach"
+path="res://.godot/imported/AK [SINGLE SHOT] Sound Effect.mp3-91fd557f1ec7ca64bda9be79b309ba88.mp3str"
+
+[deps]
+
+source_file="res://effect_and_sound_effct/AK [SINGLE SHOT] Sound Effect.mp3"
+dest_files=["res://.godot/imported/AK [SINGLE SHOT] Sound Effect.mp3-91fd557f1ec7ca64bda9be79b309ba88.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

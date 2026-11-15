@@ -1,0 +1,378 @@
+[gd_scene format=3 uid="uid://cqespioogqmyl"]
+
+[sub_resource type="GDScript" id="GDScript_xq3mx"]
+resource_name = "men_menu"
+script/source = "extends Control
+
+# --- SAVE FILE & CONFIG ---
+const SETTINGS_FILE = \"user://settings.cfg\"
+var config = ConfigFile.new()
+
+# --- LOADING SCREEN VARIABLES ---
+var target_scene_path: String = \"\"
+var is_loading: bool = false
+var load_progress: Array = []
+var tactical_tips: Array[String] = [
+	\"TIP: Use cover to avoid enemy sniper fire.\",
+	\"TIP: Reload behind walls before pushing forward.\",
+	\"TIP: Use LOW graphics preset for max FPS on mobile.\",
+	\"TIP: Headshots deal 2.5x critical damage.\"
+]
+
+# --- DYNAMICALLY GENERATED UI REFERENCES ---
+var maps_panel: PanelContainer
+var settings_panel: PanelContainer
+var video_slider: HSlider
+var music_slider: HSlider
+var video_val_label: Label
+var music_val_label: Label
+var loading_overlay: ColorRect
+var progress_bar: ProgressBar
+var load_title: Label
+var tip_label: Label
+
+# --- REUSABLE STYLES ---
+var style_panel: StyleBoxFlat
+var style_btn_normal: StyleBoxFlat
+var style_btn_hover: StyleBoxFlat
+var style_btn_pressed: StyleBoxFlat
+
+func _ready() -> void:
+	# Low-end Android optimization (Helio G85 / 2-3GB RAM)
+	Engine.max_fps = 60
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	
+	# 1. Styles aur poora UI code se build karna
+	_init_military_styles()
+	_build_inbuilt_ui()
+	
+	# 2. Saved settings load karna
+	load_settings()
+
+func _process(_delta: float) -> void:
+	if not is_loading:
+		return
+		
+	var status = ResourceLoader.load_threaded_get_status(target_scene_path, load_progress)
+	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		var pct = load_progress[0] * 100.0
+		progress_bar.value = lerpf(progress_bar.value, pct, 0.25)
+	elif status == ResourceLoader.THREAD_LOAD_LOADED:
+		progress_bar.value = 100.0
+		is_loading = false
+		var packed_scene = ResourceLoader.load_threaded_get(target_scene_path)
+		get_tree().change_scene_to_packed(packed_scene)
+	elif status == ResourceLoader.THREAD_LOAD_FAILED:
+		is_loading = false
+		load_title.text = \"ERROR: COMBAT ZONE FILE NOT FOUND!\"
+
+# ==============================================================================
+# 1. MILITARY TACTICAL STYLES (ZERO EXTERNAL IMAGES)
+# ==============================================================================
+func _init_military_styles() -> void:
+	style_panel = StyleBoxFlat.new()
+	style_panel.bg_color = Color(0.09, 0.12, 0.10, 0.96)
+	style_panel.border_color = Color(\"#d99b26\") # Tactical Amber
+	style_panel.set_border_width_all(2)
+	style_panel.border_width_left = 6
+	style_panel.set_corner_radius_all(4)
+	style_panel.set_content_margin_all(18)
+	
+	style_btn_normal = StyleBoxFlat.new()
+	style_btn_normal.bg_color = Color(\"#1b241e\")
+	style_btn_normal.border_color = Color(\"#4a5d4e\")
+	style_btn_normal.set_border_width_all(1)
+	style_btn_normal.border_width_left = 5
+	style_btn_normal.set_corner_radius_all(3)
+	style_btn_normal.set_content_margin_all(12)
+	
+	style_btn_hover = style_btn_normal.duplicate()
+	style_btn_hover.bg_color = Color(\"#2c3b30\")
+	style_btn_hover.border_color = Color(\"#f0a500\")
+	
+	style_btn_pressed = style_btn_normal.duplicate()
+	style_btn_pressed.bg_color = Color(\"#d99b26\")
+
+func _make_military_button(text_str: String, callback: Callable, min_w: float = 230.0) -> Button:
+	var btn = Button.new()
+	btn.text = text_str
+	btn.custom_minimum_size = Vector2(min_w, 50)
+	btn.add_theme_stylebox_override(\"normal\", style_btn_normal)
+	btn.add_theme_stylebox_override(\"hover\", style_btn_hover)
+	btn.add_theme_stylebox_override(\"pressed\", style_btn_pressed)
+	btn.add_theme_color_override(\"font_color\", Color(\"#e6ece8\"))
+	btn.add_theme_color_override(\"font_pressed_color\", Color(\"#0d1110\"))
+	btn.add_theme_font_size_override(\"font_size\", 18)
+	btn.pressed.connect(callback)
+	return btn
+
+func _make_label(text_str: String, size: int = 16, col: Color = Color(\"#e6ece8\")) -> Label:
+	var lbl = Label.new()
+	lbl.text = text_str
+	lbl.add_theme_font_size_override(\"font_size\", size)
+	lbl.add_theme_color_override(\"font_color\", col)
+	return lbl
+
+# ==============================================================================
+# 2. COMPLETE INBUILT UI BUILDER
+# ==============================================================================
+func _build_inbuilt_ui() -> void:
+	# --- A. TACTICAL BACKGROUND ---
+	var bg = ColorRect.new()
+	bg.color = Color(\"#0c100e\")
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	
+	# Subtle Military Grid Accent Lines (Pure Code)
+	var stripe = ColorRect.new()
+	stripe.color = Color(0.85, 0.61, 0.15, 0.12)
+	stripe.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	stripe.offset_right = 320
+	add_child(stripe)
+
+	# --- B. TOP HEADER BAR ---
+	var top_bar = PanelContainer.new()
+	top_bar.add_theme_stylebox_override(\"panel\", style_panel)
+	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_bar.offset_left = 20
+	top_bar.offset_top = 20
+	top_bar.offset_right = -20
+	add_child(top_bar)
+	
+	var top_hbox = HBoxContainer.new()
+	top_bar.add_child(top_hbox)
+	
+	var title_lbl = _make_label(\"WAR DUTY // MOBILE OPS\", 24, Color(\"#f0a500\"))
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_hbox.add_child(title_lbl)
+	
+	var status_lbl = _make_label(\"UNIT: ALPHA | SYS: READY\", 14, Color(\"#8fa395\"))
+	top_hbox.add_child(status_lbl)
+
+	# --- C. LEFT MAIN MENU BUTTONS ---
+	var menu_vbox = VBoxContainer.new()
+	menu_vbox.add_theme_constant_override(\"separation\", 16)
+	menu_vbox.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	menu_vbox.offset_left = 40
+	menu_vbox.offset_top = -80
+	add_child(menu_vbox)
+	
+	menu_vbox.add_child(_make_military_button(\"▶  DEPLOY TO COMBAT\", _on_play_pressed, 260))
+	menu_vbox.add_child(_make_military_button(\"⚙  SYSTEM SETTINGS\", _on_setting_pressed, 260))
+	menu_vbox.add_child(_make_military_button(\"✖  ABORT MISSION\", _on_exit_pressed, 260))
+
+	# --- D. MAPS SELECTION POPUP PANEL ---
+	maps_panel = PanelContainer.new()
+	maps_panel.add_theme_stylebox_override(\"panel\", style_panel)
+	maps_panel.set_anchors_preset(Control.PRESET_CENTER)
+	maps_panel.offset_left = -160
+	maps_panel.offset_right = 240
+	maps_panel.offset_top = -120
+	maps_panel.offset_bottom = 140
+	maps_panel.hide()
+	add_child(maps_panel)
+	
+	var maps_vbox = VBoxContainer.new()
+	maps_vbox.add_theme_constant_override(\"separation\", 14)
+	maps_panel.add_child(maps_vbox)
+	
+	maps_vbox.add_child(_make_label(\"SELECT COMBAT ZONE\", 20, Color(\"#f0a500\")))
+	maps_vbox.add_child(_make_military_button(\"MAP 01: DESERT OUTPOST\", _on_maps_1_pressed, 340))
+	maps_vbox.add_child(_make_military_button(\"MAP 02: NIGHT STRIKE\", _on_maps_2_pressed, 340))
+	maps_vbox.add_child(_make_military_button(\"BACK\", func(): maps_panel.hide(), 340))
+
+	# --- E. SETTINGS POPUP PANEL ---
+	settings_panel = PanelContainer.new()
+	settings_panel.add_theme_stylebox_override(\"panel\", style_panel)
+	settings_panel.set_anchors_preset(Control.PRESET_CENTER)
+	settings_panel.offset_left = -170
+	settings_panel.offset_right = 250
+	settings_panel.offset_top = -150
+	settings_panel.offset_bottom = 180
+	settings_panel.hide()
+	add_child(settings_panel)
+	
+	var set_vbox = VBoxContainer.new()
+	set_vbox.add_theme_constant_override(\"separation\", 12)
+	settings_panel.add_child(set_vbox)
+	
+	set_vbox.add_child(_make_label(\"TACTICAL SYSTEM CONFIG\", 20, Color(\"#f0a500\")))
+	
+	# Video Render Scale Slider
+	video_val_label = _make_label(\"3D RENDER SCALE: 75%\", 15)
+	set_vbox.add_child(video_val_label)
+	
+	video_slider = HSlider.new()
+	video_slider.min_value = 0.5
+	video_slider.max_value = 1.0
+	video_slider.step = 0.05
+	video_slider.value = 0.75
+	video_slider.custom_minimum_size = Vector2(340, 28)
+	video_slider.drag_ended.connect(_on_video_drag_ended)
+	video_slider.value_changed.connect(func(v): video_val_label.text = \"3D RENDER SCALE: \" + str(int(v * 100)) + \"%\")
+	set_vbox.add_child(video_slider)
+	
+	# Music / BGM Volume Slider
+	music_val_label = _make_label(\"COMMS / BGM VOLUME: 0 dB\", 15)
+	set_vbox.add_child(music_val_label)
+	
+	music_slider = HSlider.new()
+	music_slider.min_value = -40.0
+	music_slider.max_value = 6.0
+	music_slider.step = 1.0
+	music_slider.value = 0.0
+	music_slider.custom_minimum_size = Vector2(340, 28)
+	music_slider.drag_ended.connect(_on_music_drag_ended)
+	music_slider.value_changed.connect(func(v): music_val_label.text = \"COMMS / BGM VOLUME: \" + str(int(v)) + \" dB\")
+	set_vbox.add_child(music_slider)
+	
+	# Graphics Presets (Low / High)
+	set_vbox.add_child(_make_label(\"GRAPHICS PRESET (SKYBOX & SHADOWS)\", 15))
+	var preset_hbox = HBoxContainer.new()
+	preset_hbox.add_theme_constant_override(\"separation\", 12)
+	set_vbox.add_child(preset_hbox)
+	
+	preset_hbox.add_child(_make_military_button(\"LOW (MAX FPS)\", _on_low_pressed, 165))
+	preset_hbox.add_child(_make_military_button(\"HIGH (ULTRA)\", _on_high_pressed, 165))
+	
+	set_vbox.add_child(_make_military_button(\"APPLY & CLOSE\", _on_done_pressed, 340))
+
+	# --- F. FULLSCREEN LOADING OVERLAY ---
+	loading_overlay = ColorRect.new()
+	loading_overlay.color = Color(\"#080b0a\")
+	loading_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	loading_overlay.z_index = 20
+	loading_overlay.hide()
+	add_child(loading_overlay)
+	
+	var center_box = CenterContainer.new()
+	center_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	loading_overlay.add_child(center_box)
+	
+	var load_vbox = VBoxContainer.new()
+	load_vbox.add_theme_constant_override(\"separation\", 16)
+	center_box.add_child(load_vbox)
+	
+	load_title = _make_label(\"INITIALIZING COMBAT ZONE...\", 24, Color(\"#f0a500\"))
+	load_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	load_vbox.add_child(load_title)
+	
+	progress_bar = ProgressBar.new()
+	progress_bar.min_value = 0.0
+	progress_bar.max_value = 100.0
+	progress_bar.custom_minimum_size = Vector2(420, 32)
+	
+	var bar_bg = StyleBoxFlat.new()
+	bar_bg.bg_color = Color(\"#18201b\")
+	bar_bg.border_color = Color(\"#4a5d4e\")
+	bar_bg.set_border_width_all(2)
+	
+	var bar_fill = StyleBoxFlat.new()
+	bar_fill.bg_color = Color(\"#d99b26\")
+	
+	progress_bar.add_theme_stylebox_override(\"background\", bar_bg)
+	progress_bar.add_theme_stylebox_override(\"fill\", bar_fill)
+	load_vbox.add_child(progress_bar)
+	
+	tip_label = _make_label(tactical_tips[0], 15, Color(\"#9eb0a3\"))
+	tip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	load_vbox.add_child(tip_label)
+
+# ==============================================================================
+# 3. SAVE & LOAD SYSTEM (YOUR ORIGINAL LOGIC PRESERVED)
+# ==============================================================================
+func save_settings() -> void:
+	config.set_value(\"video\", \"scale_value\", video_slider.value)
+	config.set_value(\"audio\", \"music_volume\", music_slider.value)
+	config.save(SETTINGS_FILE)
+
+func load_settings() -> void:
+	var err = config.load(SETTINGS_FILE)
+	if err != OK:
+		get_viewport().scaling_3d_scale = 0.75
+		video_slider.value = 0.75
+		return
+		
+	var saved_scale = config.get_value(\"video\", \"scale_value\", 0.75)
+	video_slider.value = saved_scale
+	get_viewport().scaling_3d_scale = saved_scale
+	
+	var saved_music = config.get_value(\"audio\", \"music_volume\", 0.0)
+	music_slider.value = saved_music
+	Bgm.volume_db = saved_music
+	
+	
+
+# ==============================================================================
+# 4. THREADED LOADING & BUTTON CALLBACKS
+# ==============================================================================
+func start_loading_map(scene_path: String, mission_name: String) -> void:
+	target_scene_path = scene_path
+	maps_panel.hide()
+	settings_panel.hide()
+	
+	load_title.text = \"DEPLOYING TO: \" + mission_name
+	tip_label.text = tactical_tips.pick_random()
+	progress_bar.value = 0.0
+	loading_overlay.show()
+	
+	var err = ResourceLoader.load_threaded_request(target_scene_path)
+	if err == OK:
+		is_loading = true
+	else:
+		get_tree().change_scene_to_file(target_scene_path)
+
+func _on_play_pressed() -> void:
+	settings_panel.hide()
+	maps_panel.visible = not maps_panel.visible
+
+func _on_setting_pressed() -> void:
+	maps_panel.hide()
+	settings_panel.visible = not settings_panel.visible
+
+func _on_exit_pressed() -> void:
+	get_tree().quit()
+
+func _on_maps_1_pressed() -> void:
+	start_loading_map(\"res://world/world.res\", \"DESERT OUTPOST\")
+
+func _on_maps_2_pressed() -> void:
+	start_loading_map(\"res://world.res\", \"NIGHT STRIKE\")
+
+func _on_done_pressed() -> void:
+	settings_panel.hide()
+	save_settings()
+
+func _on_video_drag_ended(value_changed: bool) -> void:
+	if value_changed:
+		get_viewport().scaling_3d_scale = video_slider.value
+		save_settings()
+
+func _on_music_drag_ended(value_changed: bool) -> void:
+	if value_changed:
+		Bgm.volume_db = music_slider.value
+		save_settings()
+
+func _on_low_pressed() -> void:
+	
+	video_slider.value = 0.65
+	get_viewport().scaling_3d_scale = 0.65
+	save_settings()
+
+func _on_high_pressed() -> void:
+	
+	video_slider.value = 1.0
+	get_viewport().scaling_3d_scale = 1.0
+	save_settings()
+"
+
+[node name="men_menu" type="Control" unique_id=1461064368]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+script = SubResource("GDScript_xq3mx")

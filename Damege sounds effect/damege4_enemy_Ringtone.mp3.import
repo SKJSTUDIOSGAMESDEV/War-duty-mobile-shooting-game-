@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://byt31gbnear5j"
+path="res://.godot/imported/damege4_enemy_Ringtone.mp3-67627c32c9b6de701183193fbe86b66c.mp3str"
+
+[deps]
+
+source_file="res://Damege sounds effect/damege4_enemy_Ringtone.mp3"
+dest_files=["res://.godot/imported/damege4_enemy_Ringtone.mp3-67627c32c9b6de701183193fbe86b66c.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

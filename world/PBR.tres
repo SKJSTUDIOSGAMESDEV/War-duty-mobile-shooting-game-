@@ -1,0 +1,17 @@
+[gd_resource type="VisualShader" format=3 uid="uid://dsdxu432v7l6g"]
+
+[sub_resource type="VisualShaderNodeTexture" id="VisualShaderNodeTexture_u2jn3"]
+texture_type = 1
+
+[sub_resource type="VisualShaderNodeUVFunc" id="VisualShaderNodeUVFunc_k5c06"]
+default_input_values = [1, Vector2(50, 50), 2, Vector2(50, 50)]
+function = 1
+
+[resource]
+nodes/vertex/0/position = Vector2(460, 20)
+nodes/fragment/0/position = Vector2(520, 80)
+nodes/fragment/2/node = SubResource("VisualShaderNodeTexture_u2jn3")
+nodes/fragment/2/position = Vector2(100, 120)
+nodes/fragment/3/node = SubResource("VisualShaderNodeUVFunc_k5c06")
+nodes/fragment/3/position = Vector2(-240, 220)
+nodes/fragment/connections = PackedInt32Array(2, 0, 0, 0, 3, 0, 2, 0)

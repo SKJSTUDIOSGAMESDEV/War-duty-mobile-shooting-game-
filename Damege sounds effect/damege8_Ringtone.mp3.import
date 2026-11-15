@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://cs0gdobn50ll6"
+path="res://.godot/imported/damege8_Ringtone.mp3-c15b3c5cad2f1dca7928cd856e92269e.mp3str"
+
+[deps]
+
+source_file="res://Damege sounds effect/damege8_Ringtone.mp3"
+dest_files=["res://.godot/imported/damege8_Ringtone.mp3-c15b3c5cad2f1dca7928cd856e92269e.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

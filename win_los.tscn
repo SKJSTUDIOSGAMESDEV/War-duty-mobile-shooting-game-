@@ -1,0 +1,47 @@
+[gd_scene format=3 uid="uid://drdkktmx561e3"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_g7b7a"]
+bg_color = Color(0, 18.892157, 0, 1)
+
+[sub_resource type="GDScript" id="GDScript_fxqob"]
+resource_name = "win_in"
+script/source = "extends ProgressBar
+
+
+# Called when the node enters the scene tree for the first time.
+func _ready() -> void:
+	pass # Replace with function body.
+
+
+# Called every frame. 'delta' is the elapsed time since the previous frame.
+func _process(delta: float) -> void:
+	value = ShopProgres.team_a_score
+	$ProgressBar.value = ShopProgres.team_b_score
+"
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_gyc6d"]
+bg_color = Color(18.892157, 0, 0, 1)
+
+[node name="WinLos" type="ProgressBar" unique_id=448464644]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -294.0
+offset_top = 3.0
+offset_right = -83.0
+offset_bottom = 30.0
+grow_horizontal = 2
+size_flags_horizontal = 3
+size_flags_vertical = 2
+theme_override_styles/fill = SubResource("StyleBoxFlat_g7b7a")
+max_value = 500.0
+script = SubResource("GDScript_fxqob")
+
+[node name="ProgressBar" type="ProgressBar" parent="." unique_id=176015217]
+layout_mode = 0
+offset_left = 380.0
+offset_top = 1.0
+offset_right = 591.0
+offset_bottom = 28.0
+theme_override_styles/fill = SubResource("StyleBoxFlat_gyc6d")
+max_value = 500.0
