@@ -35,6 +35,7 @@ var stance_timer := 0.0
 var is_repositioning := false
 var reposition_target := Vector3.ZERO
 var reposition_timer := 0.0
+var off_screen_timer := 0.0
 var reposition_timeout := 0.0
 var strafe_sign := 1.0
 var fire_burst_timer := 0.0
@@ -393,7 +394,7 @@ func _on_visible_on_screen_notifier_3d_screen_exited() -> void:
 func update_animation() -> void:
 	if is_dead:
 		return
-	var is_reloading := current_gun != null and "is_reloading" in current_gun and current_gun.is_reloading
+	var is_reloading = current_gun != null and "is_reloading" in current_gun and current_gun.is_reloading
 	var target_anim := "mixamo_com"
 	if is_reloading:
 		target_anim = "Reload" if is_crouching else "Reloading"

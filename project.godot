@@ -1,6 +1,6 @@
 ; Engine configuration file.
 ; It's best edited using the editor UI and not directly,
-; since the parameters here are not all obvious.
+; since the parameters that go here are not all obvious.
 ;
 ; Format:
 ;   [section] ; section goes between []
@@ -13,13 +13,15 @@ config_version=5
 config/name="war duty"
 config/description="This is semple team' death' Mach war stly"
 run/main_scene="uid://cqespioogqmyl"
-config/features=PackedStringArray("4.8", "Mobile")
-run/low_processor_mode=true
+config/features=PackedStringArray("4.8", "GL Compatibility", "Mobile")
+run/max_fps=60
 config/icon="res://icon.svg"
 
 [audio]
 
 buses/default_bus_layout="uid://cdj43haq11ddc"
+driver/mix_rate=22050
+driver/output_latency.mobile=40
 
 [autoload]
 
@@ -28,15 +30,15 @@ Bgm="*uid://d5w183ha3esh"
 
 [display]
 
-window/size/mode=4
-window/frame_pacing/android/swappy_mode=1
-window/stretch/mode="canvas_items"
+window/size/viewport_width=728
+window/subwindows/embed_subwindows=false
+window/stretch/mode="viewport"
 window/stretch/aspect="expand"
 window/vsync/vsync_mode=0
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/sky_3d/plugin.cfg")
+enabled=PackedStringArray()
 
 [global_group]
 
@@ -50,6 +52,8 @@ P_T_B="player tanks bullet"
 T_DM_R="tank damage rocket"
 E_T="enemy tank"
 s_b=""
+ally="ally group"
+enemy="enemy radar group"
 
 [input]
 
@@ -204,17 +208,19 @@ baking/thread_model/baking_use_high_priority_threads=false
 [physics]
 
 common/physics_ticks_per_second=30
-common/max_physics_steps_per_frame=4
+common/max_physics_steps_per_frame=2
 3d/physics_engine="Jolt Physics"
-jolt_physics_3d/simulation/generate_all_kinematic_contacts=true
+jolt_physics_3d/limits/max_bodies=2048
 
 [rendering]
 
-renderer/rendering_method.mobile="gl_compatibility"
 rendering_device/driver.windows="d3d12"
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/contact_shadow/shadow_length=0
-lights_and_shadows/directional_shadow/size=256
-lights_and_shadows/directional_shadow/size.mobile=256
+lights_and_shadows/directional_shadow/size=512
+lights_and_shadows/directional_shadow/size.mobile=512
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=0
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=0
 reflections/sky_reflections/roughness_layers=1
@@ -226,23 +232,25 @@ reflections/reflection_atlas/reflection_size.mobile=4
 reflections/reflection_atlas/reflection_count=1
 reflections/specular_occlusion/enabled=false
 global_illumination/gi/use_half_resolution=true
-shading/overrides/force_lambert_over_burley.mobile=false
-textures/default_filters/anisotropic_filtering_level=0
+shading/overrides/force_lambert_over_burley=true
+textures/default_filters/anisotropic_filtering_level=1
 camera/depth_of_field/depth_of_field_bokeh_shape=0
 camera/depth_of_field/depth_of_field_bokeh_quality=0
 environment/ssao/quality=0
 environment/ssil/quality=0
 anti_aliasing/screen_space_roughness_limiter/enabled=false
-scaling_3d/mode=5
-scaling_3d/mode.ios=5
-scaling_3d/mode.macos=5
-scaling_3d/scale=0.7
+scaling_3d/scale=0.62
 scaling_3d/fsr_sharpness=0.0
+textures/decals/filter=0
 environment/glow/upscale_mode=0
 environment/volumetric_fog/use_filter=0
+occlusion_culling/use_occlusion_culling=true
 lights_and_shadows/positional_shadow/atlas_size=256
 lights_and_shadows/positional_shadow/atlas_size.mobile=256
 lights_and_shadows/positional_shadow/atlas_quadrant_0_subdiv=1
 lights_and_shadows/positional_shadow/atlas_quadrant_1_subdiv=1
 lights_and_shadows/positional_shadow/atlas_quadrant_2_subdiv=1
 lights_and_shadows/positional_shadow/atlas_quadrant_3_subdiv=1
+shading/overrides/force_vertex_shading.mobile=true
+scaling_3d/mode.mobile=0
+scaling_3d/scale.mobile=0.6

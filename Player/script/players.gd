@@ -31,15 +31,16 @@ const MAX_ARMOR: int = 100
 const HUD_SAVE_PATH: String = "user://hud_layout.cfg"
 
 # ==============================================================================
-# FIRE-ONLY SILKY AIM ASSIST CONSTANTS (Activates ONLY when Firing!)
+# FIRE-ONLY SILKY AIM ASSIST CONSTANTS (Throttled for Mobile CPU)
 # ==============================================================================
 const AIM_ASSIST_MAX_RANGE_SQ: float = 7225.0 # 85m max lock distance
 const AIM_ASSIST_CONE_COS: float = 0.948      # Smooth magnetic lock cone
-const AIM_ASSIST_SMOOTH_SPEED: float = 6.2    # Silky smooth tracking (no harsh snap)
-const AIM_ASSIST_SLIDE_SPEED: float = 9.8     # Crisp smooth tracking while sliding + firing
+const AIM_ASSIST_SMOOTH_SPEED: float = 6.2
+const AIM_ASSIST_SLIDE_SPEED: float = 9.8
 
 var aim_assist_enabled: bool = true
 var assisted_target: Node3D = null
+var aim_scan_timer: float = 0.0
 var is_dragging_aim: bool = false
 
 var base_sensitivity: float = 0.26
@@ -110,7 +111,7 @@ var killer_cam: Camera3D = null
 var is_inspecting_killer: bool = false
 
 # ==============================================================================
-# INBUILT PROCEDURAL AUDIO ENGINE (Zero External WAV/OGG Needed!)
+# INBUILT PROCEDURAL AUDIO ENGINE
 # ==============================================================================
 var sfx_player: AudioStreamPlayer
 var sfx_playback: AudioStreamGeneratorPlayback
@@ -152,7 +153,6 @@ var center_msg_container: VBoxContainer
 var killer_banner: PanelContainer
 var killer_banner_lbl: Label
 
-# Full-Form Loud Tactical Battle Shoutout Caption Banner
 var shoutout_panel: PanelContainer
 var shoutout_lbl: Label
 var shoutout_tween: Tween = null
@@ -178,6 +178,7 @@ var walkie_equipped_lbl: Label
 var walkie_drop_btn: Button
 var current_shop_filter: String = "ALL"
 var radar_tick: float = 0.0
+var action_check_tick: float = 0.0
 
 var is_customizing_hud: bool = false
 var customizer_panel: PanelContainer
@@ -252,7 +253,7 @@ func _ready() -> void:
 	_load_hud_layout()
 
 # ==============================================================================
-# INBUILT PROCEDURAL SOUND SYNTHESIZER (Walk, Run, Jump, Land, Slide, Scope, Comms)
+# INBUILT PROCEDURAL SOUND SYNTHESIZER
 # ==============================================================================
 func _init_inbuilt_procedural_audio() -> void:
 	sfx_player = AudioStreamPlayer.new()
@@ -422,7 +423,7 @@ func _update_joystick(touch_pos: Vector2) -> void:
 	joy_vector = delta_vec / max_radius
 
 # ==============================================================================
-# FIRE-ONLY SILKY AIM ASSIST (Activates ONLY when Firing!)
+# FIRE-ONLY THROTTLED SILKY AIM ASSIST (Scans 6x/sec instead of 60x/sec!)
 # ==============================================================================
 func _find_best_aim_assist_target() -> Node3D:
 	if not aim_assist_enabled or camera == null:
@@ -455,10 +456,16 @@ func _find_best_aim_assist_target() -> Node3D:
 func _apply_aim_assist(delta: float, is_firing_now: bool) -> void:
 	if not aim_assist_enabled or not is_firing_now or gun_in_hand == null:
 		assisted_target = null
+		aim_scan_timer = 0.0
 		_set_crosshair_color(Color("#4cd964"))
 		return
 		
-	assisted_target = _find_best_aim_assist_target()
+	aim_scan_timer -= delta
+	var target_invalid: bool = not is_instance_valid(assisted_target) or not assisted_target.visible or ("is_dead" in assisted_target and assisted_target.is_dead)
+	if aim_scan_timer <= 0.0 or target_invalid:
+		aim_scan_timer = 0.16
+		assisted_target = _find_best_aim_assist_target()
+		
 	if not is_instance_valid(assisted_target):
 		_set_crosshair_color(Color("#4cd964"))
 		return
@@ -543,10 +550,14 @@ func _physics_process(delta: float) -> void:
 			walkie_coins_lbl.text = "CREDITS: 🪙 %d" % ShopProgres.coins
 		
 	_update_weapon_ammo_hud()
-	_update_context_action_button()
+	
+	action_check_tick += delta
+	if action_check_tick >= 0.12:
+		action_check_tick = 0.0
+		_update_context_action_button()
 	
 	radar_tick += delta
-	if radar_tick >= 0.066:
+	if radar_tick >= 0.12:
 		radar_tick = 0.0
 		radar_view.queue_redraw()
 		if is_aiming_scope:
@@ -557,11 +568,11 @@ func _physics_process(delta: float) -> void:
 		damage_dir_control.modulate.a = damage_indicator_alpha
 		_update_damage_arc_angle()
 	
-	var target_spread: float = 4.0 if is_aim_toggled else (14.0 if velocity.length() > 1.0 else 8.0)
-	crosshair_spread = lerpf(crosshair_spread, target_spread, delta * 14.0)
-	_apply_crosshair_spread()
+	var target_spread: float = 4.0 if is_aim_toggled else (14.0 if velocity.length_squared() > 1.0 else 8.0)
+	if absf(crosshair_spread - target_spread) > 0.05:
+		crosshair_spread = lerpf(crosshair_spread, target_spread, delta * 14.0)
+		_apply_crosshair_spread()
 	
-	# Inbuilt Sniper Scope Breathing Sway & Dynamic Zoom FOV
 	if is_aiming_scope:
 		if gun_in_hand == null or not _is_sniper_weapon(gun_in_hand):
 			handle_aim(false)
@@ -628,11 +639,14 @@ func _physics_process(delta: float) -> void:
 			velocity.x = move_toward(velocity.x, 0.0, decel * delta)
 			velocity.z = move_toward(velocity.z, 0.0, decel * delta)
 			
-		var horiz_spd: float = Vector2(velocity.x, velocity.z).length()
-		if is_sprinting and horiz_spd > (WALK_SPEED + 0.5) and on_floor_now and slide_cooldown_timer <= 0.0 and not is_aim_toggled:
-			btn_jump.text = "SLIDE"
+		var horiz_spd_sq: float = velocity.x * velocity.x + velocity.z * velocity.z
+		var slide_thresh: float = WALK_SPEED + 0.5
+		if is_sprinting and horiz_spd_sq > (slide_thresh * slide_thresh) and on_floor_now and slide_cooldown_timer <= 0.0 and not is_aim_toggled:
+			if btn_jump.text != "SLIDE":
+				btn_jump.text = "SLIDE"
 		else:
-			btn_jump.text = "JUMP"
+			if btn_jump.text != "JUMP":
+				btn_jump.text = "JUMP"
 			
 	move_and_slide()
 	_update_procedural_camera_animation(delta, move_input, on_floor_now)
@@ -675,8 +689,9 @@ func _execute_jump_or_slide() -> void:
 		_play_inbuilt_sfx("jump")
 		return
 		
-	var horiz_spd: float = Vector2(velocity.x, velocity.z).length()
-	if is_sprinting and horiz_spd > (WALK_SPEED + 0.5) and is_on_floor() and slide_cooldown_timer <= 0.0 and not is_aim_toggled:
+	var horiz_spd_sq: float = velocity.x * velocity.x + velocity.z * velocity.z
+	var slide_thresh: float = WALK_SPEED + 0.5
+	if is_sprinting and horiz_spd_sq > (slide_thresh * slide_thresh) and is_on_floor() and slide_cooldown_timer <= 0.0 and not is_aim_toggled:
 		_start_tactical_slide()
 		return
 		
@@ -756,13 +771,21 @@ func _play_camera_die_anim() -> void:
 	tw.tween_property(camera, "position", original_camera_pos + Vector3(0.0, -0.35, 0.1), 0.45)
 	tw.tween_property(camera, "rotation", Vector3(deg_to_rad(-28.0), 0.0, deg_to_rad(42.0)), 0.45)
 
+# GPU FILL-RATE SAVER: Hide fullscreen shader completely when undamaged!
 func _update_war_screen_shader(delta: float) -> void:
-	if war_shader_mat == null:
+	if war_shader_mat == null or war_shader_rect == null:
 		return
 	shock_intensity = maxf(0.0, shock_intensity - delta * 1.4)
 	var hp_ratio: float = clampf(float(health) / float(MAX_HEALTH), 0.0, 1.0)
 	var low_hp_blood: float = clampf((0.45 - hp_ratio) * 2.2, 0.0, 1.0)
-	war_shader_mat.set_shader_parameter("damage_intensity", maxf(shock_intensity, low_hp_blood))
+	var total_fx: float = maxf(shock_intensity, low_hp_blood)
+	if total_fx <= 0.01:
+		if war_shader_rect.visible:
+			war_shader_rect.hide()
+	else:
+		if not war_shader_rect.visible:
+			war_shader_rect.show()
+		war_shader_mat.set_shader_parameter("damage_intensity", total_fx)
 
 func _update_weapon_ammo_hud() -> void:
 	var w_txt: String = "UNARMED"
@@ -857,11 +880,9 @@ func _build_inbuilt_sniper_scope() -> void:
 	sniper_scope_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sniper_scope_overlay.draw.connect(_on_sniper_scope_draw)
 	sniper_scope_overlay.hide()
-	# Place behind interactive buttons so touch buttons remain clickable while scoped
 	hud_root.add_child(sniper_scope_overlay)
 	hud_root.move_child(sniper_scope_overlay, 0)
 	
-	# Top Tactical Telemetry Bar inside Scope
 	var telemetry_hbox = HBoxContainer.new()
 	telemetry_hbox.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	telemetry_hbox.offset_left = -190
@@ -885,7 +906,6 @@ func _build_inbuilt_sniper_scope() -> void:
 	scope_range_lbl.add_theme_color_override("font_color", Color("#f0a500"))
 	telemetry_hbox.add_child(scope_range_lbl)
 	
-	# Styled Zoom Slider Container (Only shown when Sniper Scope is active)
 	scope_zoom_panel = PanelContainer.new()
 	var zp_style = StyleBoxFlat.new()
 	zp_style.bg_color = Color(0.05, 0.09, 0.06, 0.85)
@@ -914,9 +934,9 @@ func _build_inbuilt_sniper_scope() -> void:
 	z_vbox.add_child(plus_lbl)
 	
 	scope_zoom_slider = VSlider.new()
-	scope_zoom_slider.min_value = 8.0   # 10x zoom (80 / 8)
-	scope_zoom_slider.max_value = 26.0  # 3x zoom (80 / 26)
-	scope_zoom_slider.value = 14.0      # ~5.7x default sniper zoom
+	scope_zoom_slider.min_value = 8.0
+	scope_zoom_slider.max_value = 26.0
+	scope_zoom_slider.value = 14.0
 	scope_zoom_slider.custom_minimum_size = Vector2(24, 130)
 	scope_zoom_slider.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	z_vbox.add_child(scope_zoom_slider)
@@ -933,46 +953,37 @@ func _on_sniper_scope_draw() -> void:
 	var center: Vector2 = rect_sz * 0.5
 	var lens_r: float = minf(rect_sz.x, rect_sz.y) * 0.43
 	
-	# 1. Pitch-black outer scope housing (4 surrounding rectangles + thick circular mask)
 	var black_col := Color(0.01, 0.015, 0.01, 0.98)
 	sniper_scope_overlay.draw_rect(Rect2(0, 0, rect_sz.x, center.y - lens_r), black_col)
 	sniper_scope_overlay.draw_rect(Rect2(0, center.y + lens_r, rect_sz.x, rect_sz.y - (center.y + lens_r)), black_col)
 	sniper_scope_overlay.draw_rect(Rect2(0, center.y - lens_r, center.x - lens_r, lens_r * 2.0), black_col)
 	sniper_scope_overlay.draw_rect(Rect2(center.x + lens_r, center.y - lens_r, rect_sz.x - (center.x + lens_r), lens_r * 2.0), black_col)
 	
-	# Thick outer bevel ring to seal the circular lens
-	sniper_scope_overlay.draw_arc(center, lens_r + 36.0, 0.0, TAU, 64, black_col, 74.0, true)
-	sniper_scope_overlay.draw_arc(center, lens_r, 0.0, TAU, 64, Color(0.12, 0.18, 0.14, 0.95), 4.0, true)
-	sniper_scope_overlay.draw_arc(center, lens_r - 5.0, 0.0, TAU, 64, Color(0.30, 0.85, 0.39, 0.25), 1.5, true)
+	sniper_scope_overlay.draw_arc(center, lens_r + 36.0, 0.0, TAU, 48, black_col, 74.0, true)
+	sniper_scope_overlay.draw_arc(center, lens_r, 0.0, TAU, 48, Color(0.12, 0.18, 0.14, 0.95), 4.0, true)
+	sniper_scope_overlay.draw_arc(center, lens_r - 5.0, 0.0, TAU, 48, Color(0.30, 0.85, 0.39, 0.25), 1.5, true)
 	
-	# 2. Tactical Military Crosshair Hairlines
 	var hair_col := Color(0.05, 0.07, 0.05, 0.92)
 	var post_col := Color(0.03, 0.04, 0.03, 0.98)
 	
-	# Thin full-span crosshairs
 	sniper_scope_overlay.draw_line(Vector2(center.x - lens_r, center.y), Vector2(center.x + lens_r, center.y), hair_col, 1.5)
 	sniper_scope_overlay.draw_line(Vector2(center.x, center.y - lens_r), Vector2(center.x, center.y + lens_r), hair_col, 1.5)
 	
-	# Heavy outer duplex stadia posts (Left, Right, Bottom)
 	var post_start: float = lens_r * 0.42
 	sniper_scope_overlay.draw_line(Vector2(center.x - lens_r, center.y), Vector2(center.x - post_start, center.y), post_col, 5.0)
 	sniper_scope_overlay.draw_line(Vector2(center.x + post_start, center.y), Vector2(center.x + lens_r, center.y), post_col, 5.0)
 	sniper_scope_overlay.draw_line(Vector2(center.x, center.y + post_start), Vector2(center.x, center.y + lens_r), post_col, 5.0)
 	
-	# 3. Illuminated Mil-Dot Stadia Marks (Bullet-drop & Windage calibration)
 	var mil_step: float = lens_r * 0.085
 	var dot_col := Color("#4cd964")
 	for i in range(1, 5):
 		var offset: float = mil_step * float(i)
-		# Horizontal windage ticks
 		sniper_scope_overlay.draw_circle(Vector2(center.x - offset, center.y), 2.2, dot_col)
 		sniper_scope_overlay.draw_circle(Vector2(center.x + offset, center.y), 2.2, dot_col)
-		# Vertical bullet-drop ticks + range hash
 		sniper_scope_overlay.draw_circle(Vector2(center.x, center.y + offset), 2.4, dot_col)
 		var hash_w: float = 10.0 if (i % 2 == 0) else 5.0
 		sniper_scope_overlay.draw_line(Vector2(center.x - hash_w, center.y + offset), Vector2(center.x + hash_w, center.y + offset), hair_col, 1.4)
 		
-	# 4. Illuminated Red Center Aiming Dot
 	sniper_scope_overlay.draw_circle(center, 3.0, Color("#ff3b30"))
 
 func _update_sniper_rangefinder() -> void:
@@ -1341,6 +1352,8 @@ func respowon() -> void:
 	health = MAX_HEALTH
 	armor = MAX_ARMOR
 	shock_intensity = 0.0
+	if is_instance_valid(war_shader_rect):
+		war_shader_rect.hide()
 	last_attacker = null
 	cam_anim_offset = Vector3.ZERO
 	cam_anim_rot = Vector3.ZERO
@@ -1424,7 +1437,7 @@ func die_t() -> void:
 	trigger_death()
 
 # ==============================================================================
-# REAL-WAR POST-PROCESSING SCREEN SHADER
+# REAL-WAR POST-PROCESSING SCREEN SHADER (Hidden when undamaged to save GPU!)
 # ==============================================================================
 func _create_war_screen_shader() -> void:
 	var shader = Shader.new()
@@ -1433,12 +1446,6 @@ shader_type canvas_item;
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform float damage_intensity : hint_range(0.0, 1.0) = 0.0;
-
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
@@ -1451,20 +1458,9 @@ void fragment() {
 	col.g = texture(screen_tex, uv).g;
 	col.b = texture(screen_tex, uv - vec2(aberr, 0.0)).b;
 	
-	float lum = dot(col, vec3(0.299, 0.587, 0.114));
-	col = mix(vec3(lum), col, 1.12 - damage_intensity * 0.35);
-	col *= vec3(1.03, 1.0, 0.94);
-	
-	float vignette = smoothstep(0.38, 0.88, dist);
-	col *= (1.0 - vignette * 0.32);
-	
 	float pulse = 0.75 + 0.25 * sin(TIME * 6.5);
-	float splatter_noise = hash12(floor(uv * 110.0));
 	float blood_edge = smoothstep(0.32, 0.78, dist) * damage_intensity * pulse;
-	col = mix(col, vec3(0.55, 0.03, 0.02), clamp(blood_edge * (0.7 + splatter_noise * 0.4), 0.0, 0.78));
-	
-	float grain = (hash12(uv * 450.0 + fract(TIME)) - 0.5) * 0.035;
-	col += grain;
+	col = mix(col, vec3(0.55, 0.03, 0.02), clamp(blood_edge * 0.85, 0.0, 0.78));
 	
 	COLOR = vec4(col, 1.0);
 }
@@ -1477,6 +1473,7 @@ void fragment() {
 	war_shader_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	war_shader_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	war_shader_rect.material = war_shader_mat
+	war_shader_rect.hide()
 	hud_layer.add_child(war_shader_rect)
 
 # ==============================================================================
@@ -2062,7 +2059,7 @@ func _on_radar_draw() -> void:
 	var radius: float = 52.0
 	var radar_range: float = 110.0
 	
-	radar_view.draw_arc(center, radius * 0.5, 0, TAU, 24, Color(0.3, 0.55, 0.35, 0.35), 1.0)
+	radar_view.draw_arc(center, radius * 0.5, 0, TAU, 20, Color(0.3, 0.55, 0.35, 0.35), 1.0)
 	radar_view.draw_line(Vector2(center.x - radius, center.y), Vector2(center.x + radius, center.y), Color(0.3, 0.55, 0.35, 0.3), 1.0)
 	radar_view.draw_line(Vector2(center.x, center.y - radius), Vector2(center.x, center.y + radius), Color(0.3, 0.55, 0.35, 0.3), 1.0)
 	
@@ -2087,7 +2084,7 @@ func _on_radar_draw() -> void:
 func _plot_radar_blip(center: Vector2, max_r: float, world_range: float, target_pos: Vector3, col: Color, blip_size: float, is_square: bool = false) -> void:
 	var rel: Vector3 = global_transform.basis.inverse() * (target_pos - global_position)
 	var blip_2d := Vector2(rel.x, rel.z) * (max_r / world_range)
-	if blip_2d.length() > max_r - 4.0:
+	if blip_2d.length_squared() > (max_r - 4.0) * (max_r - 4.0):
 		blip_2d = blip_2d.normalized() * (max_r - 4.0)
 	var draw_pos: Vector2 = center + blip_2d
 	if is_square:
@@ -2097,7 +2094,7 @@ func _plot_radar_blip(center: Vector2, max_r: float, world_range: float, target_
 
 func _on_damage_arc_draw() -> void:
 	var arc_radius: float = 78.0
-	damage_dir_control.draw_arc(Vector2.ZERO, arc_radius, -PI * 0.5 - 0.42, -PI * 0.5 + 0.42, 18, Color(1.0, 0.15, 0.1, 0.9), 7.0)
+	damage_dir_control.draw_arc(Vector2.ZERO, arc_radius, -PI * 0.5 - 0.42, -PI * 0.5 + 0.42, 16, Color(1.0, 0.15, 0.1, 0.9), 7.0)
 
 # ==============================================================================
 # MILITARY ARMORY WALKIE-TALKIE HANDSET SUPPLY TERMINAL
@@ -2118,7 +2115,6 @@ func _build_walkie_talkie_shop() -> void:
 	radio_assembly.add_theme_constant_override("separation", 0)
 	center.add_child(radio_assembly)
 	
-	# Military Antenna + Frequency Mast
 	var ant_hbox = HBoxContainer.new()
 	ant_hbox.add_theme_constant_override("separation", 12)
 	radio_assembly.add_child(ant_hbox)
@@ -2135,7 +2131,6 @@ func _build_walkie_talkie_shop() -> void:
 	freq_badge.add_theme_color_override("font_color", Color("#d99b26"))
 	ant_hbox.add_child(freq_badge)
 	
-	# Rugged Olive-Drab Military Transceiver Chassis
 	var radio_body = PanelContainer.new()
 	var body_style = StyleBoxFlat.new()
 	body_style.bg_color = Color("#1e261f")
@@ -2153,7 +2148,6 @@ func _build_walkie_talkie_shop() -> void:
 	body_vbox.add_theme_constant_override("separation", 8)
 	radio_body.add_child(body_vbox)
 	
-	# Speaker Grille + Status LED Header
 	var top_bar = HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 8)
 	body_vbox.add_child(top_bar)
@@ -2169,7 +2163,6 @@ func _build_walkie_talkie_shop() -> void:
 	speaker_bar.custom_minimum_size = Vector2(0, 12)
 	top_bar.add_child(speaker_bar)
 	
-	# Backlit Phosphor Green Military LCD Screen
 	var lcd_panel = PanelContainer.new()
 	var lcd_style = StyleBoxFlat.new()
 	lcd_style.bg_color = Color("#102114")
@@ -2184,7 +2177,6 @@ func _build_walkie_talkie_shop() -> void:
 	lcd_vbox.add_theme_constant_override("separation", 7)
 	lcd_panel.add_child(lcd_vbox)
 	
-	# Header + Live Credits Display
 	var hdr_hbox = HBoxContainer.new()
 	lcd_vbox.add_child(hdr_hbox)
 	
@@ -2201,7 +2193,6 @@ func _build_walkie_talkie_shop() -> void:
 	walkie_coins_lbl.add_theme_font_size_override("font_size", 13)
 	hdr_hbox.add_child(walkie_coins_lbl)
 	
-	# Equipped Weapon Status Strip + Quick Drop Button
 	var eq_hbox = HBoxContainer.new()
 	eq_hbox.add_theme_constant_override("separation", 6)
 	lcd_vbox.add_child(eq_hbox)
@@ -2231,7 +2222,6 @@ func _build_walkie_talkie_shop() -> void:
 	walkie_drop_btn.hide()
 	eq_hbox.add_child(walkie_drop_btn)
 	
-	# Tactical Category Filter Tabs
 	var tab_hbox = HBoxContainer.new()
 	tab_hbox.add_theme_constant_override("separation", 4)
 	lcd_vbox.add_child(tab_hbox)
@@ -2263,7 +2253,6 @@ func _build_walkie_talkie_shop() -> void:
 		)
 		tab_hbox.add_child(t_btn)
 	
-	# Scrollable Military Armory List
 	var scroll = ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(390, 235)
 	lcd_vbox.add_child(scroll)
@@ -2275,7 +2264,6 @@ func _build_walkie_talkie_shop() -> void:
 	
 	_populate_walkie_items()
 	
-	# PTT Close Button
 	var close_btn = Button.new()
 	close_btn.text = "✖  OVER & OUT  [CLOSE TERMINAL]"
 	close_btn.custom_minimum_size = Vector2(0, 42)
@@ -2333,7 +2321,6 @@ func _populate_walkie_items() -> void:
 		row.add_theme_constant_override("separation", 8)
 		card.add_child(row)
 		
-		# Class Tag Badge ([SNIPER], [AR], [SMG], etc.)
 		var tag_lbl = Label.new()
 		tag_lbl.text = "[%s]" % item["tag"]
 		tag_lbl.custom_minimum_size = Vector2(56, 0)
@@ -2341,7 +2328,6 @@ func _populate_walkie_items() -> void:
 		tag_lbl.add_theme_color_override("font_color", Color("#f0a500") if item["tag"] == "SNIPER" else Color("#7dff96"))
 		row.add_child(tag_lbl)
 		
-		# Weapon Name & Tactical Spec Sub-line
 		var info_vbox = VBoxContainer.new()
 		info_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info_vbox.add_theme_constant_override("separation", 1)
@@ -2359,7 +2345,6 @@ func _populate_walkie_items() -> void:
 		spec_lbl.add_theme_color_override("font_color", Color("#8fa395"))
 		info_vbox.add_child(spec_lbl)
 		
-		# Tactical Action Button
 		var act_btn = Button.new()
 		var price_val: int = item["price"]
 		act_btn.text = "EQUIP" if price_val == 0 else ("🪙 %d" % price_val)
